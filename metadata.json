@@ -1,0 +1,6 @@
+{
+  "name": "霜陨剑契：魔剑士 vs 北境神选冠军",
+  "description": "暗黑奇幻极寒风一维九格四拍同步时间轴回合制卡牌战斗原型：魔剑士迎战北境神选冠军。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
