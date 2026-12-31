@@ -3356,7 +3356,16 @@ export function resolveTurn(state: BattleState): { nextState: BattleState; turnR
           crosses.find((c) => rangeTiles.includes(c.tile)) ??
           crosses[0] ??
           null;
-        const centerTile = targetCross ? targetCross.tile : desired;
+        if (!targetCross) {
+          events.push({
+            kind: 'stance',
+            actor: 'player',
+            label: '场上无我方十字架 · 神降天罚落空',
+            actionId: def.defId,
+          });
+          return;
+        }
+        const centerTile = targetCross.tile;
         const primaryTiles = [centerTile - 1, centerTile, centerTile + 1].filter(
           (t) => t >= bounds.minTile && t <= bounds.maxTile
         );

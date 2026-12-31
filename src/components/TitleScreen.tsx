@@ -1,4 +1,10 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { Download, X } from 'lucide-react';
+import {
+  buildGodotExportFiles,
+  downloadAllGodotJsonFiles,
+  triggerJsonDownload,
+} from '../game/exportGodotJson';
 import { OPENING_MONOLOGUE_STANZAS, WORLD_LORE_SUBTITLE } from '../game/lore';
 
 const TITLE_BG_URL = '/src/assets/images/title_bg_1798268439215.jpg';
@@ -16,6 +22,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartBossRush,
   onOpenRules,
 }) => {
+  const [showExportPanel, setShowExportPanel] = useState(false);
+  const [exportedNote, setExportedNote] = useState<string | null>(null);
+  const exportFiles = useMemo(() => (showExportPanel ? buildGodotExportFiles() : []), [showExportPanel]);
+
+  const handleDownloadAll = () => {
+    downloadAllGodotJsonFiles();
+    setExportedNote('已依次触发 5 个 JSON 下载（若浏览器拦截多文件，可点击下方单项下载）');
+  };
+
   return (
     <main className="relative w-full h-[100dvh] overflow-y-auto landscape-phone:overflow-hidden overflow-x-hidden bg-[#070a0f] text-[#dde6f0]">
       {/* Illustrated Key-Art Backdrop with calm left negative space */}
@@ -184,11 +199,88 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
         </section>
 
-        {/* Clean single-line borderless control hint in bottom safe margin */}
-        <footer className="text-[11px] sm:text-xs landscape-phone:text-[10px] tracking-wider text-[#7f94ad] leading-relaxed sm:whitespace-nowrap sm:overflow-hidden sm:text-ellipsis shrink-0">
-          点击排布 1~4 拍 · 滑动浏览手牌 · 逐拍结算推进战局
+        {/* Clean single-line borderless control hint + temporary Godot JSON exporter */}
+        <footer className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs landscape-phone:text-[10px] tracking-wider text-[#7f94ad] leading-relaxed shrink-0">
+          <span className="sm:whitespace-nowrap sm:overflow-hidden sm:text-ellipsis">
+            点击排布 1~4 拍 · 滑动浏览手牌 · 逐拍结算推进战局
+          </span>
+          <button
+            type="button"
+            data-testid="godot-export-open-btn"
+            onClick={() => {
+              setShowExportPanel((v) => !v);
+              setExportedNote(null);
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#0e1624]/85 hover:bg-[#172438] border border-[#344863] text-[#9eb4cc] hover:text-[#eef4fa] text-[11px] cursor-pointer transition-colors shrink-0"
+          >
+            <Download className="w-3 h-3 text-[#7DD3FC]" />
+            <span>导出 Godot JSON（临时）</span>
+          </button>
         </footer>
       </div>
+
+      {/* Minimal Temporary Godot JSON Export Modal */}
+      {showExportPanel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="导出 Godot JSON 数据包"
+          data-testid="godot-export-modal"
+          className="fixed inset-0 z-[75] bg-[#05080e]/82 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-[440px] bg-[#0d131d] border border-[#3a4d66] p-4 sm:p-5 text-[#dde6f0] shadow-2xl">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#243144]">
+              <h2 className="font-display text-base font-bold text-[#eef4fa] tracking-wider">
+                导出 Godot 4 JSON 配置表
+              </h2>
+              <button
+                type="button"
+                aria-label="关闭导出面板"
+                onClick={() => setShowExportPanel(false)}
+                className="w-7 h-7 flex items-center justify-center text-[#9eb4cc] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="godot-export-all-btn"
+              onClick={handleDownloadAll}
+              className="mt-3.5 w-full py-2.5 px-4 bg-[#D4AF6A] hover:bg-[#e1be7c] text-[#090d14] font-bold text-xs tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>一键下载全部 5 个 .json 文件</span>
+            </button>
+
+            {exportedNote && (
+              <p className="mt-2 text-[11px] text-[#6ee7b7] leading-snug">{exportedNote}</p>
+            )}
+
+            <div className="mt-3 grid grid-cols-1 gap-1.5">
+              {exportFiles.map((file) => (
+                <button
+                  key={file.filename}
+                  type="button"
+                  data-testid={`godot-export-file-${file.filename}`}
+                  onClick={() => {
+                    triggerJsonDownload(file);
+                    setExportedNote(`已下载 ${file.filename}`);
+                  }}
+                  className="flex items-center justify-between px-3 py-2 bg-[#101826] hover:bg-[#182438] border border-[#28384f] text-xs cursor-pointer transition-colors"
+                >
+                  <span className="font-mono-num font-semibold text-[#e2e8f0]">
+                    {file.filename}
+                  </span>
+                  <span className="text-[11px] text-[#8ba0b8]">
+                    {file.label} · {file.count} 项 ↓
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

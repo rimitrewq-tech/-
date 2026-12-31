@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArenaCanvas, type AimOverlay } from './components/ArenaCanvas';
 import { BonfireScreen } from './components/BonfireScreen';
 import { CardDetailModal } from './components/CardDetailModal';
@@ -281,6 +281,12 @@ export default function App() {
     playSingleBeat,
   } = useBattlePlayback({ onEnemyDialogue: setEnemyDialogue });
 
+  // Synchronous re-entrancy lock to block double-clicks / double-Space taps before React commits state
+  const uiActionLockRef = useRef<string | null>(null);
+  useEffect(() => {
+    uiActionLockRef.current = null;
+  }, [screen, steppedTurn, eventOutcome, battle.turn, run.activeNodeId]);
+
   // Mirror screen state to document.body.dataset.state
   useEffect(() => {
     document.body.dataset.state =
@@ -383,8 +389,10 @@ export default function App() {
   // Enter a chosen node on the Chapter 1 branching expedition map
   const handleSelectMapNode = useCallback(
     (nodeId: string) => {
+      if (screen !== 'map' || uiActionLockRef.current === 'map_node') return;
       const entered = enterMapNode(run, nodeId);
       if (!entered) return;
+      uiActionLockRef.current = 'map_node';
       soundEngine.cardSnap();
       const { nextRun, node } = entered;
       setRun(nextRun);
@@ -424,38 +432,48 @@ export default function App() {
       setShowDeck(false);
       setScreen('playing');
     },
-    [resetVisualEffects, run]
+    [resetVisualEffects, run, screen]
   );
 
   const handleBonfireRest = useCallback(() => {
+    if (screen !== 'bonfire' || uiActionLockRef.current === 'bonfire') return;
+    uiActionLockRef.current = 'bonfire';
     soundEngine.flaskHeal();
     const { nextRun } = applyBonfireRest(run);
     setRun(nextRun);
     setScreen('map');
-  }, [run]);
+  }, [run, screen]);
 
   const handleBonfireUpgrade = useCallback(
     (cardInstanceId: string) => {
+      if (screen !== 'bonfire' || uiActionLockRef.current === 'bonfire') return;
+      uiActionLockRef.current = 'bonfire';
       soundEngine.cardSnap();
       const upgraded = completeActiveMapNode(upgradeCardInRun(run, cardInstanceId));
       setRun(upgraded);
       setScreen('map');
     },
-    [run]
+    [run, screen]
   );
 
   const handleBonfirePurge = useCallback(
     (cardInstanceId: string) => {
+      if (screen !== 'bonfire' || uiActionLockRef.current === 'bonfire') return;
+      uiActionLockRef.current = 'bonfire';
       soundEngine.cardSnap();
       const purged = completeActiveMapNode(purgeCardFromRun(run, cardInstanceId));
       setRun(purged);
       setScreen('map');
     },
-    [run]
+    [run, screen]
   );
 
   const handleEventOption = useCallback(
     (option: EventOptionDefinition, payload?: EventOptionPayload) => {
+      if (screen !== 'event' || eventOutcome !== null || uiActionLockRef.current === 'event_option') {
+        return;
+      }
+      uiActionLockRef.current = 'event_option';
       soundEngine.cardSnap();
       const resolvedEventId = run.pendingEventId ?? EVENT_POOL[0];
       const res = applyEventOption(run, option, payload);
@@ -497,7 +515,7 @@ export default function App() {
         summaryTags: res.summaryTags,
       });
     },
-    [resetVisualEffects, run]
+    [eventOutcome, resetVisualEffects, run, screen]
   );
 
   const restartCurrentMode = useCallback(() => {
@@ -511,6 +529,8 @@ export default function App() {
   // Complete post-battle card draft and return to the branching expedition map
   const handleCompleteRewardDraft = useCallback(
     (pickedDefId: CardDefId | null) => {
+      if (screen !== 'reward' || uiActionLockRef.current === 'reward') return;
+      uiActionLockRef.current = 'reward';
       soundEngine.cardSnap();
       const updatedRun = addRewardCardToRun(run, pickedDefId);
       const relicMods = aggregateRelicEffects(updatedRun.relics);
@@ -529,7 +549,7 @@ export default function App() {
       setShowDeck(false);
       setScreen('map');
     },
-    [battle.player.hp, resetVisualEffects, run]
+    [battle.player.hp, resetVisualEffects, run, screen]
   );
 
   const finalizeSteppedTurn = useCallback(
@@ -639,10 +659,12 @@ export default function App() {
       playback !== null ||
       steppedTurn !== null ||
       tutorialResult !== null ||
-      battle.status !== 'planning'
+      battle.status !== 'planning' ||
+      uiActionLockRef.current === 'execute_turn'
     ) {
       return;
     }
+    uiActionLockRef.current = 'execute_turn';
     setSelection(null);
     setHoveredBeat(null);
 
@@ -656,7 +678,10 @@ export default function App() {
 
   // Advance to the next beat (or conclude the turn / open outcome after the final beat)
   const handleAdvanceSteppedBeat = useCallback(() => {
-    if (!steppedTurn || !steppedTurn.awaitingContinue) return;
+    if (!steppedTurn || !steppedTurn.awaitingContinue || uiActionLockRef.current === 'advance_beat') {
+      return;
+    }
+    uiActionLockRef.current = 'advance_beat';
     soundEngine.cardSnap();
     const nextIdx = steppedTurn.currentBeatIdx + 1;
     if (nextIdx < steppedTurn.turnRecord.beats.length) {

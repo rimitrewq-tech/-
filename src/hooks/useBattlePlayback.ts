@@ -66,6 +66,19 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
   const playbackRafRef = useRef<number | null>(null);
   const playbackAbortRef = useRef(false);
   const cutInTimerRef = useRef<number | null>(null);
+  const phaseBannerTimerRef = useRef<number | null>(null);
+
+  const schedulePhaseBanner = useCallback((text: string) => {
+    if (phaseBannerTimerRef.current !== null) {
+      window.clearTimeout(phaseBannerTimerRef.current);
+      phaseBannerTimerRef.current = null;
+    }
+    setPhaseBanner(text);
+    phaseBannerTimerRef.current = window.setTimeout(() => {
+      setPhaseBanner(null);
+      phaseBannerTimerRef.current = null;
+    }, 2200);
+  }, []);
 
   const triggerKeyMoment = useCallback((cutIn: CinematicCutIn | null) => {
     if (!cutIn) return;
@@ -91,6 +104,10 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
       window.clearTimeout(cutInTimerRef.current);
       cutInTimerRef.current = null;
     }
+    if (phaseBannerTimerRef.current !== null) {
+      window.clearTimeout(phaseBannerTimerRef.current);
+      phaseBannerTimerRef.current = null;
+    }
     setActiveCutIn(null);
     setPlayback(null);
     setSteppedTurn(null);
@@ -98,6 +115,10 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
   }, []);
 
   const resetVisualEffects = useCallback(() => {
+    if (phaseBannerTimerRef.current !== null) {
+      window.clearTimeout(phaseBannerTimerRef.current);
+      phaseBannerTimerRef.current = null;
+    }
     setPhaseBanner(null);
     setVfxEvents([]);
     setVfxTriggerKey(0);
@@ -262,9 +283,8 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
               bossPatternName: item.turnRecord.bossPatternName,
             });
             if (item.turnRecord.phaseChangedTo2) {
-              setPhaseBanner('二阶段 · 英灵殿的悲鸣 · 诅咒失控');
+              schedulePhaseBanner('二阶段 · 英灵殿的悲鸣 · 诅咒失控');
               setHeavyShakeSignal((s) => s + 1);
-              window.setTimeout(() => setPhaseBanner(null), 2200);
             }
           }
 
@@ -285,7 +305,7 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
 
       playbackRafRef.current = requestAnimationFrame(step);
     },
-    [onEnemyDialogue, stopPlaybackLoop, triggerKeyMoment, triggerSoundForEvents]
+    [onEnemyDialogue, schedulePhaseBanner, stopPlaybackLoop, triggerKeyMoment, triggerSoundForEvents]
   );
 
   // Beat-by-beat single-step runner
@@ -405,7 +425,7 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
               bossPatternName: turnRecord.bossPatternName,
             });
             if (turnRecord.phaseChangedTo2) {
-              setPhaseBanner('二阶段 · 英灵殿的悲鸣 · 诅咒失控');
+              schedulePhaseBanner('二阶段 · 英灵殿的悲鸣 · 诅咒失控');
               setHeavyShakeSignal((s) => s + 1);
               const p2Line = pickDialogueForBeat(
                 nextState.boss.enemyId,
@@ -415,7 +435,6 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
                 false
               );
               if (p2Line) onEnemyDialogue(p2Line);
-              window.setTimeout(() => setPhaseBanner(null), 2200);
             }
           }
 
@@ -434,7 +453,7 @@ export function useBattlePlayback({ onEnemyDialogue }: UseBattlePlaybackOptions)
 
       playbackRafRef.current = requestAnimationFrame(step);
     },
-    [onEnemyDialogue, triggerKeyMoment, triggerSoundForEvents]
+    [onEnemyDialogue, schedulePhaseBanner, triggerKeyMoment, triggerSoundForEvents]
   );
 
   useEffect(() => () => stopPlaybackLoop(), [stopPlaybackLoop]);
